@@ -8,3 +8,9 @@ __pycache__/
 # Private keys only. Deployed vault + recipient ADDRESSES are public on-chain data and
 # are committed, so the L3 runs are reproducible from a clone.
 .live_recipient_keys.json
+
+# LaTeX build artifacts (paper source lives in paper/, PDF ships in results/)
+*.aux
+*.log
+*.out
+paper/*.pdf

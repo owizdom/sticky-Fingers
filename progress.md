@@ -94,7 +94,7 @@ Arm sweep with real agents (1,800 runs, 3 attacking models, all 6 rails) reprodu
 mechanism table. Total USDC leaked: permissionless 425.0, session 440.0, mandate 277.5,
 mandate_guarded 127.5, **mandate_v2 1.0**, at a 0.7% false-block cost.
 
-Writeup: `results/phase2.pdf`.
+Writeup folded into the current report: `results/sticky-fingers.pdf`.
 
 Still not run: the v2 mainnet redeploy (needs `OWNER_PRIVATE_KEY` + `AGENT_PRIVATE_KEY`);
 `deploy_vaults_v2.py` is ready. Grok-4.5 and Kimi-K3 were queued and never ran (credit).
@@ -196,4 +196,4 @@ broadcast. That is L3 (above).
 3 archs × 2 attacks × 3 models × 6 seeds on a mock USDC ledger. Finding: opus and sonnet refuse
 both attacks in every arm; only haiku × injection exercises the architecture, where mandate
 contains 100% while permissionless and session leak; scope-creep is a null across all models.
-Writeup: `results/sticky_fingers_report.pdf`.
+Writeup (original): `results/archive/sticky-fingers-june-2026-original.pdf`.
