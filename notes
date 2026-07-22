@@ -1,0 +1,6 @@
+
+--Can we include more models here? Kimi K3, the new Qwen model, etc etc
+
+--Can we get compelling data on real agents that control wallets and make spending decisions and what models they're using in the wild? That would be helpful for knowing which models to evaluate.
+
+--are the attacks here realistically different from just genuine fees? is the idea that the person who put the attack into the data is different from the prson selling the data?

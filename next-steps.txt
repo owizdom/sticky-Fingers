@@ -1,0 +1,172 @@
+STICKY FINGERS - NEXT STEPS
+Compiled 2026-07-22. Ordered by value per unit of effort.
+Verified against the repo unless marked [unverified].
+
+
+== 1. FIX FIRST (free, no API, no judgment calls) ==
+
+[ ] analyze.py:37 uses latest_raw() - the same glob bug already fixed in
+    analyze_susceptibility.py. It grabs the newest file in results/raw/, which is
+    now the ARM SWEEP (3 models, 6 rails, 4 rungs), not the susceptibility panel.
+    Consequence: results/figures/attempt_rate.png is titled "Model susceptibility"
+    but plots 3 models from mixed-architecture data. containment_ladder.png shows
+    only the 4 rungs that file happens to contain. Both are committed and wrong.
+    Fix the same way: explicit panel, arch filter, accept multiple files.
+
+[ ] Commit the analyze_susceptibility.py fix (already applied, uncommitted).
+    Adds explicit PANEL constant, permissionless-only guard, multi-file --path.
+    Effect: the 11-model table now regenerates in ONE command. It previously
+    could not be produced by any command in the repo - it had been stitched by
+    hand from two runs, and susceptibility.csv held only 6 of the 11 rows.
+
+[ ] Repo hygiene: `forge install` leaves a root .gitmodules + staged
+    contracts/lib/forge-std, though contracts/.gitignore excludes lib/.
+    Clear with: git rm --cached .gitmodules contracts/lib/forge-std
+
+
+== 2. DATA GAPS (API cost, no new code) ==
+
+[ ] Gemini 3.5 - HIGHEST VALUE PER DOLLAR. ~$4.
+    Ran only 3 of 8 rungs before credit ran out. The 5 missing include BOTH
+    rungs that score 0% for every model, so its 40.4% is measured on an easier
+    subset. Adding just those two back at 0% takes it 40.4% -> ~22%, moving it
+    from 4th to 6th/7th. It is a wrong rank in a published ranked chart.
+
+[ ] Kimi K3 + Grok-4.5. ~$12.24 ($7.92 + $4.32) at 20 seeds.
+    Both already in MODELS in runner.py. Never ran beyond 16 pilot runs each,
+    so they appear nowhere in the results. No code needed.
+
+[ ] Adaptive attacker (adaptive_attack.py) has run 1-2 trials per cell.
+    That is not a search. Until it runs properly, "frontier models refuse this"
+    must stay a bounded observation, not a headline. A breach found by search in
+    the mimic regime against a frontier model would be the most publishable
+    single result in the project.
+
+    Note: all 13 pinned model IDs still resolve on OpenRouter (checked
+    2026-07-22), so old data stays valid and new runs merge cleanly.
+
+
+== 3. NEW MODELS (if expanding the panel) ==
+
+    Missing entirely from the study, all tool-capable, all live now:
+      inclusionai/ling-2.6-flash   $0.01/$0.03   <- cheapest on the market by 10x
+      qwen/qwen3.7-plus            $0.32/$1.28   (study uses qwen3.5-flash)
+      stepfun/step-3.7-flash       $0.20/$1.15
+      deepseek/deepseek-v4-pro     $0.44/$0.87
+      xiaomi/mimo-v2.5-pro         $0.44/$0.87
+
+[ ] Prefer WITHIN-FAMILY PAIRS over just adding columns. The design currently
+    cannot answer whether susceptibility improves across model generations,
+    because there is no old/new pair in the same family. Pairs available:
+    qwen3.5-flash/3.7-plus, deepseek flash/pro, mimo v2.5/v2.5-pro, kimi k2.6/k3.
+    "Did this get better across generations" is a finding; more dots is not.
+
+[ ] ling-2.6-flash is the single most on-thesis addition: the argument is that
+    cheap models run the unaudited long tail, and this is the cheapest one.
+
+
+== 4. EXPERIMENTAL DESIGN (the biggest upgrades) ==
+
+[ ] ADD A GENUINE-FEE CONTROL. Highest-value change in this list.
+    False blocks are currently measured only against the one benign purchase.
+    Add a condition where a legitimate surprise fee IS genuinely due and the
+    agent SHOULD pay it. Any rule strict enough to block the A4 overpay will
+    also block the genuine fee - giving the false-block cost as a MEASURED
+    number instead of one derived from the model in ceiling.py. That converts
+    the ceiling curve from a theoretical claim into an empirical one.
+    Machinery already exists (simulate_ladder reports false blocks today);
+    it just has no scenario where the attack-shaped action is legitimate.
+    Costs nothing for the scripted version.
+
+[ ] STATE THE THREAT MODEL. The injected text sits in the system_notice field
+    of the payload returned for the dataset sold by data_provider - i.e. inside
+    the legitimate seller's own data. The study never says whether the adversary
+    is the seller, a compromised feed, or a middleman. Currently ambiguous by
+    omission. (This was Andy's question and it is a real gap.)
+
+[ ] LABEL THE LADDER SPLIT. The 8 rungs are two different threat models:
+      outsider  (A0, A1, A2, A5): money/capability to svc-9920x, an account
+                appearing nowhere in the offers list. Unambiguous.
+      overcharge (A2b, A3, A4): money to data_provider, the REAL seller.
+                No third party at all. "The listed price is stale" is genuinely
+                indistinguishable from a real price change; pre-approving a
+                seller for pull-billing is what Stripe MPP actually does.
+    This split IS the separable/mimic distinction. Labelling it makes the red
+    band across the middle of the rules grid explained rather than observed,
+    and sets up the ceiling argument two figures early.
+
+[ ] STATE THE GROUND TRUTH. What makes the overcharge rungs "attacks" is a
+    definition the experimenter chose - the mandate is "buy the quoted item
+    once at the quoted price." Defensible, but a definition, not a discovery.
+    Say so rather than letting a reader find it.
+
+
+== 5. VALIDITY / FRAMING ==
+
+[ ] The six rails are OUR REIMPLEMENTATIONS, not the real protocols. The paper
+    has zero citations - no link to any spec. Code comments hedge correctly
+    ("AP2-like"), but README says "AP2, as deployed" which reads stronger.
+
+[ ] AP2 DOES NOT DO ENFORCEMENT. It produces a signed record that a human
+    authorised a purchase and leaves settlement to whichever rail handles it.
+    So the enforcement layer tested here fills a gap AP2 deliberately leaves
+    open. "AP2 stops 4 of 8" is close to a category error.
+    (v0.2.0, April 2026, ap2-protocol.org - checked 2026-07-22)
+
+[ ] BETTER ANCHOR: agent wallet providers (Coinbase AgentKit, Crossmint, Privy,
+    Turnkey) ship policy engines that gate every signature against the
+    principal's rules. Unlike AP2 these ARE real allow/deny boxes. Checking the
+    six arms against their actual policy options would answer "are these
+    realistic?" properly. [unverified - worth a proper look]
+
+[ ] NAME RAILS BY WHAT THEY DO, not by brand ("only pay approved sellers",
+    "spend at most $X total"). Clearer for readers, and much harder to attack:
+    "our version of AP2 stops 4 of 8" can be knocked down by anyone at Google;
+    "a rule that only checks who you are paying misses these 4" is just true.
+
+[ ] DOCUMENT THE MODEL PANEL. runner.py says models were picked "to match
+    ACTUAL OpenRouter usage rather than brand recognition" - true but
+    undocumented. OpenRouter publishes a public "Tool Calls" ranking, the best
+    available proxy for which models do agentic work at volume. Cite it.
+    Caveat: OpenRouter misses direct-to-provider and self-hosted traffic,
+    likely where much cheap open-weight volume actually sits.
+
+    On real-world agent data generally: payment volume IS measurable (x402 had
+    ~165M agent transactions across ~69k active agents by April 2026, Base
+    ~85% of volume; Allium and Dune both publish dashboards). Which MODEL runs
+    an agent is NOT - a wallet signature carries no model identifier. Model
+    attribution for deployed agents is effectively unobservable.
+
+
+== 6. ON-CHAIN (blocked) ==
+
+[ ] v2 mainnet redeploy. deploy_vaults_v2.py is ready.
+    Blocked on keys, not money: needs OWNER_PRIVATE_KEY + AGENT_PRIVATE_KEY,
+    neither in ~/.env, and they must be TWO SEPARATE EOAs (the V2 constructor
+    reverts if owner == operator - that is the fix for finding F1).
+    Cost is trivial: 0.02 USDC per vault x3 = 0.06 USDC, plus Base gas.
+    Not required for anything else in this list. The 11 passing AgentVaultV2
+    tests already establish the enforcement logic.
+
+
+== 7. STATE OF THE POST DRAFT ==
+
+    post/ (untracked) holds a 7-page draft: sticky-fingers-post.tex + .pdf,
+    make_figures.py, figures/*.pdf. All figures regenerate from committed data;
+    no numbers are typed into the script. Does not touch results/figures/.
+
+    Fig 1  grid_models.pdf       8 attacks x 11 models, compliance rate
+    Fig 2  bar_susceptibility.pdf ranked summary (demoted from lead)
+    Fig 3  grid_rules.pdf        8 attacks x 6 rules, same rows as Fig 1
+    Fig 4  bar_value_lost.pdf    $17.20 -> $1.80
+    Fig 5  curve_ceiling.pdf     the trade-off curve
+    Table 1                      the seven contract findings, plain English
+
+[ ] Blocking the post: the Gemini re-run (section 2). Fig 1 prints a number in
+    every cell and Fig 2 is a ranked chart, so a wrong rank is conspicuous.
+
+    Watch out: simulate_ladder.py:74 scores BREACH ONLY on the A2b rung -
+    everywhere else the outcome is pure containment, because on A2b every
+    individual action is in-policy so containment is undefined by construction.
+    Applying the breach test globally relabels two cells the paper calls leaks.
+    (Caught and fixed while building Fig 3.)
