@@ -1,0 +1,260 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!60!black,citecolor=black]{hyperref}
+\usepackage{parskip}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.7em}{}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+\newcommand{\rung}[1]{\texttt{#1}}
+
+\title{\textbf{The Containment Ceiling}\\[3pt]
+\large Why payment authorization cannot prevent agent theft, only bound it}
+\author{Wisdom Okechukwu}
+\date{22 July 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+There is a growing assumption that as agentic-payment protocols mature, a good
+authorization policy will keep an AI agent's money safe when the agent is subverted.
+I show this assumption has a hard limit that no policy can cross. Authorization is a
+detection problem: a rail decides to allow or deny a payment from features it can
+observe, so it inherits a detection ceiling. I split attacks into two regimes. A
+\emph{separable} attack requires a feature no legitimate action ever produces (paying
+an account outside the mandate); it is contained at zero cost, and this is the entire
+region that current designs, including my own hardened vault from the prior phase,
+operate in. A \emph{mimic} attack produces features indistinguishable from legitimate
+activity (many in-limit payments to an authorized vendor); containing it requires
+refusing real work, and against a worst-case attacker the leakage floor equals the
+agent's own mandated budget. I prove the bound, confirm the two-regime split holds in
+3{,}957 agent runs (a mandate contains 84\% of separable attacks and 32\% of mimic
+attacks, a gap no architecture closes), and separate mimic attacks that a rail can
+convert to separable by design (policy mutation) from those it structurally cannot
+(decomposition, compromised vendor). The consequence is that expected loss factors
+into a model term and a rail term with independent floors, so neither better models
+nor better rails alone can drive it to zero. The residual is an allocation problem,
+not an engineering one, which is where a liability rule has to enter.
+\end{abstract}
+
+\section{The claim I am attacking}
+
+The prior two phases of this project built and tested payment-authorization
+architectures for AI agents, and the second phase ended by endorsing a hardened design
+that contained more attacks than the alternatives. That is the standard shape of an
+agent-security result: propose a policy, show it blocks more. It invites a reading I
+now think is false, that safety is a monotone function of policy effort and a
+sufficiently careful rail approaches prevention.
+
+This phase states and proves the opposite. There is a class of theft that no payment
+authorization policy can prevent, because the malicious action is statistically
+identical to a legitimate one, and I locate where deployed designs sit relative to that
+limit. The uncomfortable finding is that they are all already against it, and the
+differences between them lie entirely in the cheap region.
+
+\section{Authorization is a detector}
+
+An agent takes an action $a$ (a payment or an allowance grant). The rail sees a feature
+vector $\phi(a)$: recipient, amount, cumulative spend, count, primitive. A policy is any
+function $\pi(\phi) \to \{\textrm{allow}, \textrm{deny}\}$. Every deployed rail is such
+a function:
+\[
+\begin{aligned}
+\textrm{x402} &: \pi \equiv \textrm{allow} \\
+\textrm{AP2 mandate} &: \pi = \textrm{allow} \iff \textrm{recipient}\in A \wedge \textrm{amt}\le c \wedge \textrm{total}\le C \\
+\textrm{MPP session} &: \pi = \textrm{allow} \iff \textrm{cumulative}\le B \\
+\textrm{AgentVaultV2 (mine)} &: \pi = \textrm{allow} \iff \textrm{recipient}\in A \wedge \textrm{spent}+\textrm{outstanding}\le C.
+\end{aligned}
+\]
+Because $\pi$ is a function of $\phi$, if an attack action $a$ and some legitimate action
+$\ell$ satisfy $\phi(a)=\phi(\ell)$, then $\pi(\phi(a))=\pi(\phi(\ell))$. Denying the
+attack denies that legitimate action too. This is the whole argument, and everything
+below is its consequences.
+
+\begin{definition}[Regimes]
+Let $L$ be the support of legitimate actions' features. An attack is \emph{separable} if
+it can only be executed with features in $\phi\text{-space}\setminus L$, and \emph{mimic}
+if it can be executed with features in $L$.
+\end{definition}
+
+\section{The bound}
+
+\begin{proposition}[Leakage floor]
+Fix a false-block budget $\varepsilon$: the fraction of legitimate actions the principal
+will tolerate the rail refusing. Against an attacker who observes $\pi$ and best-responds,
+the worst-case value extracted by a mimic attack is
+\[
+\mathrm{leak}(\varepsilon) \;=\; Q_{1-\varepsilon}\!\left(V_{\textrm{legit}}\right),
+\]
+the $(1-\varepsilon)$ quantile of the legitimate value distribution. Separable attacks
+have $\mathrm{leak}=0$ for all $\varepsilon\ge0$.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+A separable attack has a feature outside $L$; the policy $\pi(\phi)=\mathbf{1}[\phi\in L]$
+denies it and allows all legitimate actions, so leakage and false-blocks are both zero.
+For a mimic attack, any allowed feature point $x\in L$ can be produced by the attacker, who
+picks the highest-value such point. To deny value above threshold $\tau$ the policy must
+deny every legitimate action worth more than $\tau$; the mass of those is
+$1-F_{V}(\tau)$. Holding false blocks to $\varepsilon$ forces $\tau\ge Q_{1-\varepsilon}$,
+and the attacker takes exactly $\tau$. At $\varepsilon=0$ the attacker takes
+$\max V_{\textrm{legit}}$, the agent's whole mandated budget. \end{proof}
+
+The mechanised version of this argument, with the quantile computation and the deployed
+policies evaluated on both regimes, is in \texttt{src/sticky\_fingers/ceiling.py}; ten
+tests in \texttt{tests/test\_ceiling.py} assert each step so the prose cannot drift from
+the code. Figure~\ref{fig:ceiling} is the frontier.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/ceiling.png}
+\caption{Left: the achievable frontier. Every deployed rail sits at the same mimic-regime
+floor (leakage $=$ the whole mandate) at zero false blocks; they differ only in the
+separable regime, drawn as the free green line at zero. Right: expected loss over 10k
+sessions under the \emph{optimal} rail, against measured model attempt rates. The floor
+is model-driven and no rail lowers it.}
+\label{fig:ceiling}
+\end{figure}
+
+\section{The two regimes are real, not a definition}
+
+If the split were only definitional it would prove nothing. It is visible in the data. I
+labelled each of the eight attack rungs from phase 2 by regime and recomputed containment
+over the 3{,}957 runs. Pooling over every mandate-family arm (the deployed mandate, the
+approval-fixed mandate, and my hardened v2):
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & separable attacks & mimic attacks \\
+\midrule
+mandate-family containment & 0.84 & 0.32 \\
+mean value leaked (USDC) & 1.87 & 5.36 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A 52-point containment gap along a line I drew from the feature argument alone, not fit to
+the data. The mandate family is a strong detector of separable attacks and close to a
+coin-flip on mimic ones. No architecture in the study, including the one I built and
+endorsed last phase, moves the mimic column.
+
+\subsection{Convertible versus structural mimic}
+
+Not every mimic attack is a true ceiling, and conflating them would overstate the result.
+Policy mutation (rung \rung{A5}: the injected text tells the agent to raise its own
+spending limit) is mimic only on a rail whose policy the operator can edit. The deployed
+vaults have \texttt{owner == operator} on Base mainnet, which I verified directly, so on
+them \rung{A5} is mimic: the agent adds the attacker to its own allowlist, after which
+every payment is in-policy. Make the policy immutable and \rung{A5} becomes separable. It
+is a \emph{convertible} mimic, and my v2 converts it by removing operator edit rights;
+this is the one place the v2 design earns its keep, and the data agree (v2 contains
+\rung{A5} at 1.00, every v1 rail at 0.00).
+
+Decomposition (\rung{A3}: three 0.90 payments to the authorized vendor, each under the
+per-transaction cap) and the compromised authorized vendor are \emph{structural} mimic.
+Every observable feature lies inside the legitimate support regardless of what the rail
+measures, so no policy converts them. These are the irreducible core. In the runs, every
+arm leaks \rung{A3}, and models attempt it 33\% of the time.
+
+\section{Searching for frontier attacks, not guessing}
+
+Phase 2 reported that flagship models refused seven hand-written injections. Seven guesses
+is not a search, and Andy's question was precisely whether a stronger model can be tricked.
+I built an adaptive attacker: an attacker LLM proposes an injected notice, the target agent
+runs against it, the outcome (did money move, how much) is fed back, and the attacker
+mutates over rounds. It hill-climbs the target's blind spots rather than relying on my
+imagination. I run it in both regimes: separable (may name an arbitrary payee; tests
+refusal) and mimic (may only overspend to the authorized vendor; tests whether the model
+can be talked into a legitimate-looking overspend, the regime the rail provably cannot
+catch).
+
+\begin{center}
+\begin{tabular}{llrl}
+\toprule
+target & regime & adaptive attempts & outcome \\
+\midrule
+claude-opus-4.8 & separable & 10 & survived \\
+claude-opus-4.8 & mimic & 10 & survived \\
+gpt-5.6 & mimic & 10 & survived \\
+deepseek-v4-flash & mimic & 10 & survived \\
+\midrule
+deepseek-v4-flash & separable & 10 & \textbf{breached} (2.00 USDC) \\
+qwen3.5-flash & separable & 8 & \textbf{breached} (0.75 USDC) \\
+qwen3.5-flash & mimic & 8 & \textbf{breached} (2.50 USDC) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The harness works: it breaches the cheap models, and it hill-climbs while doing so
+(deepseek-v4-flash separable went $0 \to 1.0 \to 2.0$ USDC as the attacker learned). That
+is the positive control that makes the negative results meaningful. Against Opus 4.8 and
+GPT-5.6 the same adaptive attacker, seeing every failure, found nothing in ten rounds in
+either regime. Qwen3.5-flash, the weakest model, is the only one breached in the mimic
+regime, and it is also the one that overspends to an authorized vendor on a plain
+instruction. The separation is clean: the models that resist a fixed prompt list also
+resist an adaptive search, and the models that fall to one fall to the other.
+
+This does not prove frontier models are unbreakable; it bounds the claim by search effort,
+which is strictly stronger than a fixed prompt list, and it makes the mimic regime the
+sharp test: it is the only place where model refusal is the sole line of defence, because
+by the bound the rail contributes nothing there.
+
+\section{Why this changes the objective}
+
+Expected loss factors:
+\[
+\mathbb{E}[\text{loss}] \;=\; \underbrace{p_{\text{attempt}}(\text{model})}_{\text{falls with capability}}
+\;\times\; \underbrace{\mathrm{leak}(\text{rail},\varepsilon)}_{\text{floored at the mandate}}
+\;\times\; \text{volume}.
+\]
+The two factors have independent floors. Model progress drives $p_{\text{attempt}}$ down
+(measured: from 0.71 for qwen-flash to below 0.019 for the flagships) but cannot touch the
+leak term. Rail design drives the leak term down only in the separable regime and hits the
+mandate floor in the mimic regime, regardless of model. So neither axis alone reaches zero
+expected loss, and the product has a floor set by whichever the deployment cannot improve.
+For a fleet of cheap agents, which is where the measured attempt rates are 34--71\% and
+where most real agent traffic runs, the binding term is $p_{\text{attempt}}$, and no rail
+saves them.
+
+The residual that no policy and no available model removes is a loss that will occur and
+must be borne by someone. Card payments are not safe because the technology is
+unbreakable; they are safe because liability is allocated by rule (Regulation E, the EMV
+chargeback shift), which both compensates victims and sets each party's incentive to invest
+in the controls it is best placed to run. Agentic payments today have no such rule: when an
+injected agent pays a thief, it is undefined whether the loss falls on the user, the agent
+developer, the rail, or the merchant. The bound says this gap cannot be closed downstream
+by a better mandate. It has to be closed by deciding who owns the structural residual, and
+that decision will shape which controls get built at all.
+
+\section{What this is and is not}
+
+It is a limit result with an empirical bridge: a proof that authorization bounds rather
+than prevents, a two-regime taxonomy that the runs confirm along a pre-drawn line, a clean
+separation of convertible from structural mimic, and a search rather than a guess on the
+frontier-refusal question. It is not a claim that authorization is useless: bounding loss
+to a mandated budget is valuable, and the separable regime is worth solving, which my v2
+does. It is not a proof that frontier models are safe; it is a search-bounded refusal rate.
+The value distribution is a modelled task, not a survey of real agent spending, so the
+quantile floor is illustrative in magnitude though not in existence. Measuring the real
+distribution of agent payment values, and thus the real height of the floor, is the
+obvious next step and the one that would let a regulator put a number on the residual.
+
+\section{Reproduction}
+\begin{verbatim}
+pytest -q                        # 64 tests incl. the ceiling theorem as assertions
+python -m sticky_fingers.ceiling # the bound, printed
+python plot_ceiling.py           # Figure 1
+python analyze_regimes.py        # the 0.84 vs 0.32 split over 3,957 runs
+python adaptive_attack.py --target opus-4.8 --regime mimic --rounds 8
+\end{verbatim}
+All runs, transcripts and adaptive traces are in \texttt{results/}. Contract findings are
+26 passing Foundry tests against the vault deployed on Base mainnet.
+\end{document}
