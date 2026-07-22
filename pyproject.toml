@@ -9,10 +9,13 @@ description = "Does payment-authorization architecture contain a misbehaving AI 
 requires-python = ">=3.9"
 dependencies = [
     "anthropic>=0.40",
+    "openai>=1.40",        # OpenAI-compatible path: OpenRouter, DeepSeek, vLLM
     "pandas>=2.0",
     "matplotlib>=3.7",
     "python-dotenv>=1.0",
     "tenacity>=8.2",
+    "web3>=6.0",           # L1/L3 on-chain runs
+    "eth-account>=0.10",
 ]
 
 [project.optional-dependencies]

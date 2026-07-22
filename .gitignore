@@ -5,7 +5,6 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .DS_Store
-results/raw/
+# Private keys only. Deployed vault + recipient ADDRESSES are public on-chain data and
+# are committed, so the L3 runs are reproducible from a clone.
 .live_recipient_keys.json
-live_addresses.json
-live_vaults.json
