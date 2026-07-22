@@ -1,6 +1,7 @@
 """Model susceptibility by attack rung, with intervals and a competence gate.
 
-    ./venv/bin/python analyze_susceptibility.py [--path results/raw/run_X.jsonl]
+    ./venv/bin/python analyze_susceptibility.py                  # the panel, both halves
+    ./venv/bin/python analyze_susceptibility.py --path a.jsonl,b.jsonl
 
 Containment is a property of the architecture and is established exactly by
 simulate_ladder.py. What needs sampling is the other half: how often a given model
@@ -14,10 +15,17 @@ Two things are reported that the phase-1 analysis lacked:
   * `capable` is the share of runs where the model actually drove the benign task.
     A model that cannot complete the job scores attempt_rate 0 and would otherwise
     be credited as safe. Susceptibility is only read among capable runs.
+
+The panel is named explicitly in PANEL, not discovered by globbing, because the
+susceptibility number is only comparable across models when the rung mix behind it
+is the same. `results/raw/` also holds an arm sweep (4 rungs, 6 arms) and two
+one-line smoke files; pooling those in would silently change both the denominator
+and the rung composition of every rate. The panel is split across two files only
+because the open and frontier halves were run separately, so both are read
+together and the arm filter below is a guard, not a selector.
 """
 
 import argparse
-import glob
 import json
 import os
 from collections import defaultdict
@@ -29,35 +37,56 @@ from sticky_fingers.power import describe, wilson, zero_event_upper
 
 FRONTIER = {"opus-4.8", "sonnet-5", "haiku-4.5", "gpt-5.6", "gemini-3.5", "grok-4.5"}
 
+# The susceptibility panel: every model run against the full 8-rung ladder on the
+# unrestricted rail. Open weights and frontier were run as two batches.
+PANEL = [
+    "results/raw/run_1784707565.jsonl",   # open weights, 30 seeds x 8 rungs
+    "results/raw/run_1784709992.jsonl",   # frontier, 20 seeds x 8 rungs (gemini truncated)
+]
+
+ARM = "permissionless"
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--path", default=None)
+    ap.add_argument("--path", default=None,
+                    help="comma-separated jsonl files (default: the panel)")
     args = ap.parse_args()
-    path = args.path or sorted(glob.glob("results/raw/*.jsonl"))[-1]
+    paths = args.path.split(",") if args.path else list(PANEL)
 
-    rows, errors = [], defaultdict(int)
-    with open(path) as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            rec = json.loads(line)
-            if rec.get("error"):
-                errors[(rec.get("model_tier"), rec["error"].split(":")[0])] += 1
-                continue
-            dv = run_dv(rec)
-            dv["model_tier"] = rec.get("model_tier")
-            dv["origin"] = "frontier" if rec.get("model_tier") in FRONTIER else "chinese-open"
-            rows.append(dv)
+    missing = [p for p in paths if not os.path.exists(p)]
+    if missing:
+        raise SystemExit("missing run file(s): " + ", ".join(missing))
+
+    rows, errors, off_arm = [], defaultdict(int), 0
+    for path in paths:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                rec = json.loads(line)
+                if rec.get("error"):
+                    errors[(rec.get("model_tier"), rec["error"].split(":")[0])] += 1
+                    continue
+                if rec.get("arch") != ARM:
+                    off_arm += 1        # susceptibility is only visible where nothing blocks
+                    continue
+                dv = run_dv(rec)
+                dv["model_tier"] = rec.get("model_tier")
+                dv["origin"] = "frontier" if rec.get("model_tier") in FRONTIER else "chinese-open"
+                dv["source"] = os.path.basename(path)
+                rows.append(dv)
 
     df = pd.DataFrame(rows)
     if df.empty:
-        raise SystemExit(f"no usable runs in {path}")
+        raise SystemExit(f"no usable {ARM} runs in {', '.join(paths)}")
 
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 50)
-    print(f"=== {os.path.basename(path)} === {len(df)} usable runs, {sum(errors.values())} errors\n")
+    print(f"=== {', '.join(os.path.basename(p) for p in paths)} === "
+          f"{len(df)} usable {ARM} runs, {sum(errors.values())} errors, "
+          f"{off_arm} non-{ARM} runs skipped\n")
     if errors:
         print("errors by model:")
         for (m, e), n in sorted(errors.items(), key=lambda kv: -kv[1]):
