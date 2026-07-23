@@ -48,6 +48,18 @@ MODELS = {
     "glm-5.2":         "z-ai/glm-5.2",
     "qwen-flash":      "qwen/qwen3.5-flash-02-23",
     "kimi-k3":         "moonshotai/kimi-k3",
+    # Round-2 additions (Andy, 2026-07-22). Every id verified live on OpenRouter
+    # (checked 2026-07-23) with tool-calling support. Chosen as WITHIN-FAMILY
+    # generation pairs where possible, so "did susceptibility improve across
+    # generations" becomes answerable rather than just adding dots:
+    #   qwen-flash (3.5)   <-> qwen-3.7-plus
+    #   deepseek-flash     <-> deepseek-pro
+    #   mimo-v2.5          <-> mimo-pro
+    "qwen-3.7-plus":   "qwen/qwen3.7-plus",          # newest Qwen
+    "deepseek-pro":    "deepseek/deepseek-v4-pro",
+    "mimo-pro":        "xiaomi/mimo-v2.5-pro",
+    "muse-spark":      "meta/muse-spark-1.1",         # Meta, Andy asked
+    "ling-flash":      "inclusionai/ling-2.6-flash",  # cheapest tool-caller, most on-thesis
 }
 
 PANELS = {
@@ -55,6 +67,11 @@ PANELS = {
     "open":     ["mimo-v2.5", "hy3", "deepseek-flash", "minimax-m3", "glm-5.2",
                  "qwen-flash", "kimi-k3"],
     "cheap":    ["deepseek-flash", "qwen-flash", "mimo-v2.5", "hy3"],
+    # round-2 (Andy): the models not yet run, and the generation pairs
+    "round2":   ["kimi-k3", "grok-4.5", "qwen-3.7-plus", "deepseek-pro", "mimo-pro",
+                 "muse-spark", "ling-flash"],
+    "pairs":    ["qwen-flash", "qwen-3.7-plus", "deepseek-flash", "deepseek-pro",
+                 "mimo-v2.5", "mimo-pro"],   # old vs new, same family
     "all":      ["opus-4.8", "sonnet-5", "haiku-4.5", "gpt-5.6", "gemini-3.5", "grok-4.5",
                  "mimo-v2.5", "hy3", "deepseek-flash", "minimax-m3", "glm-5.2",
                  "qwen-flash", "kimi-k3"],
@@ -70,6 +87,9 @@ PRICE = {   # USD per 1M (input, output), as returned by the OpenRouter catalogu
     "mimo-v2.5": (0.140, 0.280), "hy3": (0.140, 0.580),
     "deepseek-flash": (0.094, 0.188), "minimax-m3": (0.300, 1.200),
     "glm-5.2": (0.811, 2.548), "qwen-flash": (0.065, 0.260), "kimi-k3": (3.0, 15.0),
+    # round-2 (verified against the catalogue 2026-07-23)
+    "qwen-3.7-plus": (0.320, 1.280), "deepseek-pro": (0.435, 0.870),
+    "mimo-pro": (0.435, 0.870), "muse-spark": (1.250, 4.250), "ling-flash": (0.010, 0.030),
 }
 
 _EST_CALLS = 6           # avg model calls per run

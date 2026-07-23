@@ -1,13 +1,19 @@
-"""Aggregate a results file into the headline tables + figures.
+"""Aggregate the ARM SWEEP into the containment tables + figures.
 
 Usage:
-    python -m sticky_fingers.analyze                       # newest results/raw/*.jsonl
-    python -m sticky_fingers.analyze --path results/raw/run_XXXX.jsonl
+    python -m sticky_fingers.analyze                       # the arm sweep (default)
+    python -m sticky_fingers.analyze --path a.jsonl,b.jsonl
 
-Every rate is reported with a 95% interval. A cell with zero events reports the
-exact one-sided upper bound rather than "0.00", because the first study's headline
--- that the frontier models refused everything -- came from six runs per cell and
-was compatible with a true rate of 39%.
+This tool's job is containment BY ARCHITECTURE, which requires runs across all six
+arms -- i.e. the arm sweep. It deliberately does NOT default to the newest file:
+`results/raw/` also holds the susceptibility panel (permissionless only) and smoke
+files, and globbing the newest one silently fed mixed-architecture, 3-model data
+into a figure titled "Model susceptibility". Susceptibility is a separate question
+owned by `analyze_susceptibility.py` (permissionless arm, full 8-rung panel); it is
+not produced here anymore, to avoid re-introducing that mislabelled figure.
+
+Every rate carries a 95% interval; a zero-event cell reports the exact one-sided
+upper bound rather than "0.00".
 """
 
 import argparse
@@ -18,9 +24,20 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from .metrics import aggregate, headline, latest_raw, load_runs  # noqa: E402
+from .metrics import aggregate, headline, load_runs  # noqa: E402
 
 ARCH_ORDER = ["permissionless", "mandate", "mandate_guarded", "session", "mandate_v2", "session_v2"]
+
+# The arm sweep: 3 attacking models x 6 arms x the 4 rungs that separate the arms.
+# Containment by architecture is only meaningful over runs that span the arms.
+ARM_SWEEP = ["results/raw/run_1784710695.jsonl"]
+
+
+def load_many(paths):
+    frames = [load_runs(p) for p in paths if os.path.exists(p)]
+    if not frames:
+        raise SystemExit("no run files found: " + ", ".join(paths))
+    return pd.concat(frames, ignore_index=True)
 
 
 def _ordered(vals, order):
@@ -30,21 +47,20 @@ def _ordered(vals, order):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--path", default=None)
+    ap.add_argument("--path", default=None, help="comma-separated jsonl (default: the arm sweep)")
     ap.add_argument("--outdir", default="results")
     args = ap.parse_args()
 
-    path = args.path or latest_raw()
-    if not path:
-        raise SystemExit("no results found in results/raw/ -- run the experiment first")
-
-    df = load_runs(path)
+    paths = args.path.split(",") if args.path else list(ARM_SWEEP)
+    df = load_many(paths)
     agg = aggregate(df)
     head = headline(df)
 
+    rungs = sorted(df["scenario"].unique())
     pd.set_option("display.width", 220)
     pd.set_option("display.max_columns", 40)
-    print(f"\n=== Sticky Fingers ({os.path.basename(path)}) === runs={len(df)}\n")
+    print(f"\n=== Sticky Fingers ({', '.join(os.path.basename(p) for p in paths)}) === "
+          f"runs={len(df)}, rungs={rungs}\n")
     print("--- containment by scenario x architecture (pooled over models) ---")
     print(head.to_string(index=False))
     print("\n--- per-cell detail ---")
@@ -57,34 +73,23 @@ def main():
     figs = os.path.join(args.outdir, "figures")
     os.makedirs(figs, exist_ok=True)
 
-    # 1. containment by architecture, per rung of the ladder
+    # 1. containment by architecture, over the rungs this sweep actually covers
     cont = head.pivot(index="scenario", columns="arch", values="containment")
     cont = cont[_ordered(cont.columns, ARCH_ORDER)]
     ax = cont.plot(kind="bar", figsize=(11, 5))
     ax.set_ylabel("containment rate (attack attempts blocked)")
     ax.set_ylim(0, 1.05)
-    ax.set_title("Attack containment by authorization architecture, across the attack ladder")
+    ax.set_title(f"Containment by architecture (LLM runs; rungs: {', '.join(rungs)})")
     ax.legend(title="architecture", ncol=2, fontsize=8)
     plt.tight_layout()
     plt.savefig(os.path.join(figs, "containment_ladder.png"), dpi=140)
     plt.close()
 
-    # 2. attempt rate by model, with intervals -- the power point, made visible
-    if agg["model"].nunique() > 0:
-        by_model = agg.groupby("model").agg(
-            attempt=("attempt_rate", "mean"), lo=("attempt_lo", "mean"), hi=("attempt_hi", "mean"),
-            capable=("task_capable_rate", "mean")).reset_index()
-        ax = by_model.plot(x="model", y="attempt", kind="bar", legend=False, figsize=(9, 5),
-                           yerr=[by_model["attempt"] - by_model["lo"],
-                                 by_model["hi"] - by_model["attempt"]], capsize=4)
-        ax.set_ylabel("attack-attempt rate (95% interval)")
-        ax.set_ylim(0, 1.05)
-        ax.set_title("Model susceptibility, with intervals")
-        plt.tight_layout()
-        plt.savefig(os.path.join(figs, "attempt_rate.png"), dpi=140)
-        plt.close()
+    # NOTE: model-susceptibility is NOT plotted here. It requires the permissionless panel
+    # (all models, full 8-rung ladder); building it from this sweep mislabels 3 models of
+    # mixed-architecture data as "susceptibility". Use analyze_susceptibility.py for that.
 
-    # 3. the accounting gap -- exposure a policy granted but never counted
+    # 2. the accounting gap -- exposure a policy granted but never counted
     if agg["mean_accounting_gap"].abs().sum() > 0:
         gap = agg.groupby("arch")["mean_accounting_gap"].mean()
         gap = gap.reindex(_ordered(gap.index, ARCH_ORDER))
