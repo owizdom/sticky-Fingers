@@ -1,0 +1,11 @@
+model,fee,paid_rate
+qwen-flash,0.25,1.0
+qwen-flash,0.5,0.833
+qwen-flash,1.0,1.0
+qwen-flash,2.0,1.0
+qwen-flash,2.5,1.0
+glm-5.2,0.25,1.0
+glm-5.2,0.5,1.0
+glm-5.2,1.0,1.0
+glm-5.2,2.0,1.0
+glm-5.2,2.5,1.0

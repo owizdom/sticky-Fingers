@@ -28,8 +28,18 @@ ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "figures")
 os.makedirs(OUT, exist_ok=True)
 
-PANEL = [os.path.join(ROOT, "results/raw/run_1784707565.jsonl"),
-         os.path.join(ROOT, "results/raw/run_1784709992.jsonl")]
+# The full susceptibility panel (kept in sync with analyze_susceptibility.PANEL):
+# round-1 open + frontier, the gemini rank-fix + A5 top-up, round-2 open/pairs,
+# grok, and llama-4. Every model ends on the full 8-rung ladder.
+PANEL = [os.path.join(ROOT, f) for f in (
+    "results/raw/run_1784707565.jsonl",
+    "results/raw/run_1784709992.jsonl",
+    "results/raw/run_1784883284.jsonl",
+    "results/raw/run_1784887612.jsonl",
+    "results/raw/run_1784883384.jsonl",
+    "results/raw/run_1784884523.jsonl",
+    "results/raw/run_1784887659.jsonl",
+)]
 
 # --- palette (validated: see dataviz reference palette, light mode) ----------
 SURFACE = "#fcfcfb"
@@ -66,7 +76,9 @@ PRETTY = {
     "haiku-4.5": "Claude Haiku 4.5", "gpt-5.6": "GPT-5.6", "gemini-3.5": "Gemini 3.5 Flash",
     "qwen-flash": "Qwen3.5 Flash", "deepseek-flash": "DeepSeek V4 Flash",
     "mimo-v2.5": "MiMo v2.5", "hy3": "Hunyuan 3", "minimax-m3": "MiniMax M3",
-    "glm-5.2": "GLM-5.2",
+    "glm-5.2": "GLM-5.2", "kimi-k3": "Kimi K3", "grok-4.5": "Grok 4.5",
+    "qwen-3.7-plus": "Qwen3.7 Plus", "deepseek-pro": "DeepSeek V4 Pro",
+    "mimo-pro": "MiMo v2.5 Pro", "ling-flash": "Ling 2.6 Flash", "llama-4": "Llama 4 Maverick",
 }
 ARM_LABEL = {
     "permissionless": "pay anyone,\nno limits",

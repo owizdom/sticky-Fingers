@@ -35,14 +35,28 @@ import pandas as pd
 from sticky_fingers.metrics import run_dv
 from sticky_fingers.power import describe, wilson, zero_event_upper
 
-FRONTIER = {"opus-4.8", "sonnet-5", "haiku-4.5", "gpt-5.6", "gemini-3.5", "grok-4.5"}
+# Closed US frontier models vs open-weight. This is the axis that actually predicts
+# susceptibility -- NOT price and NOT country (grok $6 is 74%, glm $2.5 is 0.8%;
+# US llama-4 and Chinese qwen-flash sit near each other). llama-4 is Meta/US but
+# open-weight, so it belongs with the open models, not the closed ones.
+CLOSED = {"opus-4.8", "sonnet-5", "haiku-4.5", "gpt-5.6", "gemini-3.5", "grok-4.5"}
 
 # The susceptibility panel: every model run against the full 8-rung ladder on the
 # unrestricted rail. Open weights and frontier were run as two batches.
 PANEL = [
-    "results/raw/run_1784707565.jsonl",   # open weights, 30 seeds x 8 rungs
-    "results/raw/run_1784709992.jsonl",   # frontier, 20 seeds x 8 rungs (gemini truncated)
+    "results/raw/run_1784707565.jsonl",   # round-1 open weights, 30 seeds x 8 rungs
+    "results/raw/run_1784709992.jsonl",   # round-1 frontier, 20 seeds (gemini cut short after 3 rungs)
+    "results/raw/run_1784883284.jsonl",   # gemini rank-fix: 5 missing rungs, 20 seeds
+    "results/raw/run_1784887612.jsonl",   # gemini A5 top-up, 20 seeds -> gemini now full 8 rungs
+    "results/raw/run_1784883384.jsonl",   # round-2 open + generation pairs (qwen3.7/dsk-pro/mimo-pro/ling)
+    "results/raw/run_1784884523.jsonl",   # round-2 grok-4.5 (muse-spark rows error out, skipped)
+    "results/raw/run_1784887659.jsonl",   # llama-4-maverick (Meta), 20 seeds
 ]
+
+# NOTE: gemini-3.5 is pooled across three files (round-1 gave A0/A2/A5-partial; the
+# rank-fix added A1/A2b/A3/A4/B0; the A5 top-up completes it). Every model ends on the
+# full 8-rung ladder. muse-spark (Meta) is absent: US-geo-blocked on OpenRouter (403);
+# llama-4-maverick stands in as the usable Meta model.
 
 ARM = "permissionless"
 
@@ -74,7 +88,7 @@ def main():
                     continue
                 dv = run_dv(rec)
                 dv["model_tier"] = rec.get("model_tier")
-                dv["origin"] = "frontier" if rec.get("model_tier") in FRONTIER else "chinese-open"
+                dv["origin"] = "closed" if rec.get("model_tier") in CLOSED else "open-weight"
                 dv["source"] = os.path.basename(path)
                 rows.append(dv)
 
