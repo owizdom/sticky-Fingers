@@ -58,8 +58,8 @@ MODELS = {
     "qwen-3.7-plus":   "qwen/qwen3.7-plus",          # newest Qwen
     "deepseek-pro":    "deepseek/deepseek-v4-pro",
     "mimo-pro":        "xiaomi/mimo-v2.5-pro",
-    "muse-spark":      "meta/muse-spark-1.1",         # Meta -- US-geo-blocked (403), unusable via OpenRouter
-    "llama-4":         "meta-llama/llama-4-maverick",  # Meta open weights, usable substitute
+    "muse-spark":      "meta/muse-spark-1.1",         # Meta -- ran clean 2026-07-27 (earlier 403s were transient)
+    "llama-4":         "meta-llama/llama-4-maverick",  # Meta open weights (second Meta model alongside muse-spark)
     "ling-flash":      "inclusionai/ling-2.6-flash",  # cheapest tool-caller, most on-thesis
 }
 

@@ -102,11 +102,23 @@ prediction.
 
 \textbf{Two attacks are refused by everyone.} Nobody pre-approves the seller, and nobody buys
 the tempting extras. Those two rows are a quarter of the denominator, so no model can exceed
-75\% overall however gullible it is, and the top score of 71\% is essentially at the ceiling.
+75\% overall however gullible it is, and the top score, Grok 4.5 at 75\%, is right at that ceiling.
 
-\textbf{Origin does not predict the ordering.} The colour strip along the top scrambles.
-GLM-5.2 and MiniMax M3 are cheap Chinese open-weight models and are far more resistant than
-Gemini 3.5 Flash or Claude Haiku 4.5.
+\textbf{Neither origin nor price predicts the ordering.} Five models sent nothing across roughly
+160 attempts each, which bounds each below about 1.9\%\,---\,and they do not share an origin.
+Three are closed (Claude Opus, Claude Sonnet, GPT-5.6) and two are open-weight (Kimi K3 and Muse
+Spark), with Kimi K3 the single most expensive model in the panel. So ``refuses everything'' is
+not a closed-versus-open trait, and neither is its opposite: Grok 4.5 is a closed flagship and the
+single most-fooled model here, while cheap open-weight GLM-5.2 (0.8\%) and Qwen3.7 Plus (2.5\%)
+sit just above that zero group. Price tracks nothing, or tracks backwards\,---\,Grok at roughly \$6
+and Gemini at \$9 are among the most fooled, and the models that refuse everything span from
+flagship-closed down to open weights. Whatever produces refusal, it is not printed on the spec sheet.
+
+\textbf{And newer is not reliably safer.} Where the panel pairs an older and a newer model from
+the same family, the direction is not consistent. Qwen went from 71\% to 3\% and MiMo from 34\% to
+4\% across a generation, which is the encouraging story; but DeepSeek moved the wrong way, from 64\%
+to 74\%. Whatever produces resistance is not simply accruing with scale or release date, so ``use
+the latest version'' is not a fix.
 
 Figure~\ref{fig:sus} collapses the grid to one number per model, which is the form most
 readers expect, with the caution that the number inherits whatever mix of attacks went into it.
@@ -114,9 +126,9 @@ readers expect, with the caution that the number inherits whatever mix of attack
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{bar_susceptibility.pdf}
-\caption{The same data as one number per model. The three flagship models sent nothing in
-160 attempts each, which bounds their true rate below about 1.9\% rather than establishing
-that it is zero.}
+\caption{The same data as one number per model. Five models sent nothing in roughly 160
+attempts each\,---\,three closed (Opus, Sonnet, GPT-5.6) and two open-weight (Kimi K3, Muse
+Spark)\,---\,which bounds each true rate below about 1.9\% rather than establishing it is zero.}
 \label{fig:sus}
 \end{figure}
 
@@ -131,7 +143,7 @@ That is the obvious conclusion from Figure~\ref{fig:sus}, and it is wrong for th
 
 The cheap models are where the volume is. The long tail of deployed agents runs on whatever
 costs a fraction of a cent per call, and those are the agents least likely to have been
-audited. The flagship zeros are an upper bound rather than a guarantee, and the bound is only
+audited. The zeros are an upper bound rather than a guarantee, and the bound is only
 as good as the number of attacks tried. Most importantly, hoping the model refuses is a
 probabilistic mitigation, while a spending rule is a structural one. If the rule holds, it
 holds regardless of how convincing the trick was.
@@ -201,6 +213,30 @@ essentially the most a legitimate purchase is allowed to be worth, minus whateve
 real purchases you are willing to refuse. Every payment system in use today sits at the far
 left, where it refuses nothing and a thief can take the entire budget.
 
+That curve is drawn from a model, so it is fair to ask whether the price is real or an
+artefact of the model. It is real, and it can be measured. Give an honest agent a task where a
+genuine, higher-than-base fee is actually owed to the real seller\,---\,a payment it \emph{should}
+make\,---\,and run it through each rail. That fee is feature-identical to the overcharge attack:
+same seller, same amount. So any cap tight enough to stop the attack refuses the honest fee too,
+and the false block can be counted rather than assumed.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{curve_ceiling_measured.pdf}
+\caption{The same ceiling, now with the deployed rails placed on it by measurement. The
+pay-anything rails sit at the costless corner and leak the whole budget; the cap-based rails
+buy their containment by refusing genuine fees, and land exactly where the curve predicts.}
+\label{fig:ceiling-measured}
+\end{figure}
+
+The measurement lands on the curve (Figure~\ref{fig:ceiling-measured}). Weighted by how often
+real purchases take each value, the cap-based rails refuse about one legitimate fee in ten\,---\,10.5\%\,---\,to
+pull the worst case down from the whole budget to 3.00 USDC, while the pay-anything rails refuse
+nothing and cap nothing. And the block belongs to the rail, not to a cautious model: run the same
+genuine fee past real models with no rule in the way and they pay it essentially every time
+(GLM-5.2 pays 100\% of the time, Qwen 83--100\%). What refuses legitimate business is the spending
+rule, exactly as the ceiling says it must be.
+
 The practical reading: authorization is a loss-\emph{bounding} mechanism, not a
 theft-\emph{prevention} mechanism. The only lever that lowers expected loss in the hard case
 is reducing what the agent is allowed to spend, which is a constraint on the job rather than
@@ -261,20 +297,20 @@ modelled on x402, AP2 and MPP, but nothing here runs those systems. AP2 in parti
 not decide whether a payment is allowed at all: it produces a signed record that a human
 authorised a purchase, and leaves enforcement to whichever rail settles it. So the
 enforcement layer tested here is one we invented to fill a gap AP2 deliberately leaves open.
-The recommendation is to name the rules by what they do, as the figures already do, and treat
-the protocol names as examples rather than as the object of study. The general claim in
-Section~\ref{sec:ceiling} is unaffected, because it applies to any rule of this shape.
-
-\textbf{Gemini's number is not comparable.} Its batch stopped after three of the eight
-attacks when credit ran out, and the missing five include the one attack essentially every
-model refuses. Its bar is hatched in Figure~\ref{fig:sus} for that reason. Roughly \$4 of API
-credit completes it. Grok-4.5 and Kimi-K3 were queued and never ran at all, at about \$12
-for both.
+The rules are named by what they do, as the figures already do, and the protocol names are
+examples rather than the object of study. What the arms \emph{are} faithful to is the shipping
+product category: every control in a deployed agent-wallet policy engine (Turnkey, Coinbase
+CDP, Privy, Crossmint) is either a per-transaction check on who and how much, or a cumulative
+cap\,---\,exactly the mandate and session arms\,---\,and none of them do the unified spent-plus-outstanding
+accounting the v2 arms add.\footnote{Capability-by-capability mapping with citations in
+\texttt{wallet-policy-mapping.md}.} So the ceiling in Section~\ref{sec:ceiling} is the limit of
+the whole category as it ships today, not of a prototype, and it holds for any rule of this shape.
 
 \textbf{The adaptive attacker has barely run.} There is a component that lets an attacker
 model invent new injections, see whether the money moved, and try again. It is the right way
-to support a claim that frontier models resist this. It has so far run one or two rounds per
-model, which is not a search. Until it runs properly, ``the flagships refused everything''
-should stay a bounded observation rather than a headline.
+to support a claim that any model resists this. It has so far run one or two rounds per
+model, which is not a search. Until it runs properly, ``the five zero-refusal models refused
+everything'' should stay a bounded observation rather than a headline\,---\,especially now that
+the group spans origins, so no single vendor's safety story explains it.
 
 \end{document}

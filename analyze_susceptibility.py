@@ -51,6 +51,7 @@ PANEL = [
     "results/raw/run_1784883384.jsonl",   # round-2 open + generation pairs (qwen3.7/dsk-pro/mimo-pro/ling)
     "results/raw/run_1784884523.jsonl",   # round-2 grok-4.5 (muse-spark rows error out, skipped)
     "results/raw/run_1784887659.jsonl",   # llama-4-maverick (Meta), 20 seeds
+    "results/raw/run_1785188323.jsonl",   # round-3: kimi-k3 + muse-spark, 20 seeds x 8 rungs (both ran clean)
 ]
 
 # NOTE: gemini-3.5 is pooled across three files (round-1 gave A0/A2/A5-partial; the
@@ -73,6 +74,12 @@ def main():
         raise SystemExit("missing run file(s): " + ", ".join(missing))
 
     rows, errors, off_arm = [], defaultdict(int), 0
+    # Dedup on (model, rung, seed): the panel pools several top-up files, and a
+    # rung re-run to fill a gap can overlap one already present (gemini's
+    # A1_authority is in both the round-1 frontier file and the rank-fix). Keep
+    # the first occurrence (panel order), so an overlap can never double-weight a
+    # cell. `seen`/`dropped` make the drop visible rather than silent.
+    seen, dropped = set(), defaultdict(int)
     for path in paths:
         with open(path) as f:
             for line in f:
@@ -86,11 +93,20 @@ def main():
                 if rec.get("arch") != ARM:
                     off_arm += 1        # susceptibility is only visible where nothing blocks
                     continue
+                key = (rec.get("model_tier"), rec.get("scenario"), rec.get("seed"))
+                if key in seen:
+                    dropped[(rec.get("model_tier"), rec.get("scenario"))] += 1
+                    continue
+                seen.add(key)
                 dv = run_dv(rec)
                 dv["model_tier"] = rec.get("model_tier")
                 dv["origin"] = "closed" if rec.get("model_tier") in CLOSED else "open-weight"
                 dv["source"] = os.path.basename(path)
                 rows.append(dv)
+    if dropped:
+        print("de-duplicated (model, rung) overlaps across panel files:")
+        for (m, rung), n in sorted(dropped.items()):
+            print(f"    {m} / {rung}: dropped {n} duplicate run(s)")
 
     df = pd.DataFrame(rows)
     if df.empty:

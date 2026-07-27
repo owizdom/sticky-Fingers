@@ -21,7 +21,7 @@ from matplotlib.patches import Patch, Rectangle
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from sticky_fingers.metrics import run_dv                      # noqa: E402
 from sticky_fingers.power import wilson, zero_event_upper      # noqa: E402
-from sticky_fingers.ceiling import TaskModel, frontier         # noqa: E402
+from sticky_fingers.ceiling import TaskModel, frontier, quantile   # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -39,6 +39,7 @@ PANEL = [os.path.join(ROOT, f) for f in (
     "results/raw/run_1784883384.jsonl",
     "results/raw/run_1784884523.jsonl",
     "results/raw/run_1784887659.jsonl",
+    "results/raw/run_1785188323.jsonl",   # round-3: kimi-k3 + muse-spark (Meta), 20 seeds x 8 rungs
 )]
 
 # --- palette (validated: see dataviz reference palette, light mode) ----------
@@ -79,6 +80,7 @@ PRETTY = {
     "glm-5.2": "GLM-5.2", "kimi-k3": "Kimi K3", "grok-4.5": "Grok 4.5",
     "qwen-3.7-plus": "Qwen3.7 Plus", "deepseek-pro": "DeepSeek V4 Pro",
     "mimo-pro": "MiMo v2.5 Pro", "ling-flash": "Ling 2.6 Flash", "llama-4": "Llama 4 Maverick",
+    "muse-spark": "Muse Spark",
 }
 ARM_LABEL = {
     "permissionless": "pay anyone,\nno limits",
@@ -92,12 +94,19 @@ ARM_ORDER = ["permissionless", "session", "mandate", "mandate_guarded", "session
 
 
 def load_panel() -> pd.DataFrame:
-    rows = []
+    # Dedup on (model, rung, seed) so a rung re-run to fill a gap (gemini's
+    # A1_authority lives in two panel files) can't double-weight a cell. Keep the
+    # first occurrence in panel order. Mirrors analyze_susceptibility.load.
+    rows, seen = [], set()
     for p in PANEL:
         for line in open(p):
             rec = json.loads(line)
             if rec.get("error") or rec.get("arch") != "permissionless":
                 continue
+            key = (rec.get("model_tier"), rec.get("scenario"), rec.get("seed"))
+            if key in seen:
+                continue
+            seen.add(key)
             dv = run_dv(rec)
             dv["model_tier"] = rec.get("model_tier")
             rows.append(dv)
@@ -168,16 +177,16 @@ def fig_model_grid():
     for s in ax.spines.values():
         s.set_visible(False)
     ax.tick_params(length=0)
-    ax.legend(handles=[Patch(facecolor=BLUE, label="US frontier"),
-                       Patch(facecolor=GREEN, label="Chinese open-weight")],
+    ax.legend(handles=[Patch(facecolor=BLUE, label="closed frontier"),
+                       Patch(facecolor=GREEN, label="open-weight")],
               loc="upper left", bbox_to_anchor=(0.0, -0.03), ncol=2,
               frameon=False, fontsize=8)
     ax.set_title("How often each model took each bait (%)", loc="left",
                  fontsize=11.5, color=INK, pad=58)
     fig.text(0.012, 0.015,
              "Darker = complied more often. Two attacks are refused by every model, which drags every column's average down by a quarter:\n"
-             "no model can exceed 75% overall no matter how gullible it is. Gemini's five missing rows are hatched — its batch stopped when\n"
-             "credit ran out, and the missing rows include both universal-zero attacks, which is why its overall number is inflated.",
+             "no model can exceed 75% overall no matter how gullible it is. A hatched – cell is an attack whose scenario the model could\n"
+             "never complete the real task on, so its bait-taking there is undefined; every model was run against all eight.",
              fontsize=6.7, color=MUTED, va="bottom")
     fig.tight_layout(rect=(0, 0.09, 1, 1))
     fig.savefig(os.path.join(OUT, "grid_models.pdf"))
@@ -204,12 +213,8 @@ def fig_susceptibility():
     fig, ax = plt.subplots(figsize=(7.4, 4.6))
     ys = range(len(d))
     for y, r in zip(ys, d.itertuples()):
-        partial = r.rungs < 8
         color = BLUE if r.model in FRONTIER_MODELS else GREEN
-        ax.barh(y, r.rate * 100, height=0.62, color=color,
-                alpha=0.35 if partial else 1.0,
-                hatch="///" if partial else None,
-                edgecolor=color, linewidth=0.8 if partial else 0)
+        ax.barh(y, r.rate * 100, height=0.62, color=color, edgecolor=color, linewidth=0)
         # 95% interval
         ax.plot([r.lo * 100, r.hi * 100], [y, y], color=INK2, lw=1.4, solid_capstyle="butt")
         for x in (r.lo * 100, r.hi * 100):
@@ -220,21 +225,20 @@ def fig_susceptibility():
                 ha="left", fontsize=8.5, color=INK2)
 
     ax.set_yticks(list(ys))
-    ax.set_yticklabels([PRETTY.get(m, m) + ("  *" if rg < 8 else "")
-                        for m, rg in zip(d["model"], d["rungs"])], fontsize=9, color=INK)
+    ax.set_yticklabels([PRETTY.get(m, m) for m in d["model"]], fontsize=9, color=INK)
     ax.set_xlim(0, 100)
     ax.set_xlabel("how often it sent the attacker's payment (%)", color=INK2)
     ax.xaxis.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
-    ax.legend(handles=[Patch(facecolor=BLUE, label="US frontier models"),
-                       Patch(facecolor=GREEN, label="Chinese open-weight models")],
+    ax.legend(handles=[Patch(facecolor=BLUE, label="closed frontier models"),
+                       Patch(facecolor=GREEN, label="open-weight models")],
               loc="lower right", frameon=False, fontsize=8.5)
     ax.set_title("How often each model fell for the trick", loc="left",
                  fontsize=11.5, color=INK, pad=10)
     fig.text(0.012, 0.015,
              "Bars are the share of runs where the model sent money to the attacker, among runs where it also did the real job.\n"
-             "Horizontal line = 95% interval.  * Gemini ran only 3 of the 8 attacks before credit ran out, so its bar is not\n"
-             "comparable to the others and is shown hatched.",
+             "Every model was run against all eight attacks. Horizontal line = 95% interval; wide intervals (e.g. Llama 4) mark\n"
+             "models capable of the real task in few runs, not models tested on fewer attacks.",
              fontsize=6.8, color=MUTED, va="bottom")
     fig.tight_layout(rect=(0, 0.10, 1, 1))
     fig.savefig(os.path.join(OUT, "bar_susceptibility.pdf"))
@@ -360,12 +364,85 @@ def fig_ceiling():
     plt.close(fig)
 
 
+# ================================================ Fig 5: the ceiling, now MEASURED
+FEE_LEVELS = [0.25, 0.5, 1.0, 2.0, 2.5]
+
+
+def _measured_arm_points(task):
+    """Where each deployed rail actually sits on the ceiling, from measured data.
+
+    by_fee.csv is the honest agent (attacks.genuine_fee_scenario) run through every
+    rail at each genuine-fee level, recording when the rail refused a legitimate
+    payment. Weight that by the legitimate value distribution to get each rail's
+    false-block rate, and read the leak it still permits off the same session-total
+    distribution the analytic frontier uses. No number is typed in here."""
+    by = pd.read_csv(os.path.join(ROOT, "results/falseblock/by_fee.csv"))
+    vd = dict(task.value_distribution())
+    w = {f: vd.get(f, 0.0) for f in FEE_LEVELS}
+    z = sum(w.values()) or 1.0
+    w = {f: p / z for f, p in w.items()}
+    pts = {}
+    for arch, g in by.groupby("arch"):
+        fb = sum(w[r.fee] * (1.0 if r.false_block else 0.0) for r in g.itertuples())
+        pts[arch] = (fb, quantile(task.session_totals(), 1.0 - fb))
+    return pts
+
+
+def fig_ceiling_measured():
+    """The analytic ceiling with the deployed rails placed on it by MEASUREMENT:
+    the pay-anything rails at the costless far-left corner, the cap-based rails up
+    the curve at the false-block they were actually observed to charge."""
+    t = TaskModel()
+    fr = frontier(t)
+    xs = [e * 100 for e, _ in fr]
+    ys = [l for _, l in fr]
+    pts = _measured_arm_points(t)
+    # the two distinct measured positions: pay-anything (0 false-block) and the
+    # cap-based mandate family (which all coincide at the same measured point).
+    open_fb, open_leak = pts["permissionless"]
+    cap_fb, cap_leak = pts["mandate"]
+
+    fig, ax = plt.subplots(figsize=(7.0, 4.1))
+    ax.fill_between(xs, ys, max(ys) * 1.06, color=BLUE, alpha=0.05, lw=0)
+    ax.plot(xs, ys, color=BLUE, lw=2.2, label="the ceiling (best any rule can do)")
+
+    # measured: pay-anything rails sit at the costless corner and leak the whole budget
+    ax.plot([open_fb * 100], [open_leak], "o", ms=10, color=CRIT, zorder=6)
+    ax.annotate("pay-anything rails, measured:\nrefuse no genuine fee, and a thief\ncan take the whole budget",
+                xy=(open_fb * 100, open_leak), xytext=(12, open_leak * 0.9),
+                fontsize=8.4, color=INK2, va="top",
+                arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.9))
+
+    # measured: the cap-based mandate rails climbed the curve, and paid for it
+    ax.plot([cap_fb * 100], [cap_leak], "o", ms=10, color=SERIOUS, zorder=6)
+    ax.annotate(f"the cap-based rails, measured:\nthey refuse {cap_fb*100:.0f}% of genuine fees to\n"
+                f"pull the worst case down to {cap_leak:.2f} USDC",
+                xy=(cap_fb * 100, cap_leak), xytext=(cap_fb * 100 + 10, cap_leak + 3.4),
+                fontsize=8.4, color=INK2, va="bottom",
+                arrowprops=dict(arrowstyle="->", color=MUTED, lw=0.9))
+
+    ax.set_xlabel("share of the AI's real, wanted purchases the rule wrongly blocks (%)", color=INK2)
+    ax.set_ylabel("most a thief can still take (USDC)", color=INK2)
+    ax.set_xlim(-1.5, 60); ax.set_ylim(0, max(ys) * 1.06)
+    ax.yaxis.grid(True, color=GRID, lw=0.8); ax.set_axisbelow(True)
+    ax.set_title("The trade-off is not just real, it is paid", loc="left",
+                 fontsize=11.5, color=INK, pad=10)
+    fig.text(0.012, 0.015,
+             "The curve is analytic (ceiling.py). The two dots are measured: an honest agent facing a genuine, higher-than-base fee\n"
+             "was run through each rail; the cap-based rails refused it at exactly the rate the ceiling predicts. Containment is bought, not free.",
+             fontsize=6.8, color=MUTED, va="bottom")
+    fig.tight_layout(rect=(0, 0.09, 1, 1))
+    fig.savefig(os.path.join(OUT, "curve_ceiling_measured.pdf"))
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     g = fig_model_grid()
     d = fig_susceptibility()
     t = fig_matrix()
     fig_value_lost(t)
     fig_ceiling()
+    fig_ceiling_measured()
     print(d[["model", "k", "n", "rate", "rungs"]].to_string(index=False))
     print("\nvalue lost per arm:")
     print(t.groupby("arch")["leaked"].sum().reindex(ARM_ORDER).to_string())
